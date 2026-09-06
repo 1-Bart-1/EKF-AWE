@@ -75,7 +75,10 @@ class AnalyzeAweFromCsvLog:
             print(f"{index}: {filename}")
         
         # Get user selection
-        selection = int(input("Select a pre-process script by number: ")) - 1
+        sel = get_cli_arg(
+            3, "Select a pre-process script by number: ", "1"
+        )
+        selection = int(sel) - 1
         
         # Ensure selection is valid
         if 0 <= selection < len(transformer_files):
@@ -120,8 +123,12 @@ class AnalyzeAweFromCsvLog:
         duration = flight_data["time"].max() - flight_data["time"].min()
         duration = duration/60 # in minutes
         print(f"Duration of the flight: {duration:.2f} minutes.")
-        start_minute = int(input("Enter the start minute for analysis or skip: ").strip() or 0)
-        end_minute = int(input("Enter the end minute for analysis or skip: ").strip() or 0)
+        start_minute = int(get_cli_arg(
+            4, "Enter the start minute for analysis or skip: ", "0"
+        ))
+        end_minute = int(get_cli_arg(
+            5, "Enter the end minute for analysis or skip: ", "0"
+        ))
         dt = flight_data["time"].diff().mean()
         
         if start_minute > 0 or end_minute > 0:
@@ -166,6 +173,10 @@ class AnalyzeAweFromCsvLog:
         mins = -1
         k_nis = 1000
         flight_time = 0
+        if "unix_time" in flight_data.columns:
+            start_unix_time = flight_data["unix_time"].iloc[0]
+        else:
+            start_unix_time = None
         import numpy as np
         # TODO: Add a timeseries class
         for k, ekf_input in enumerate(ekf_input_list):
@@ -181,13 +192,14 @@ class AnalyzeAweFromCsvLog:
                 ekf_output_list.append(ekf_ouput)
             except Exception as e:
                 print(e)
+                print(f"Integration error at iteration {k} "
+                      f"(minute {flight_time / 60:.1f})")
                 try:
-                    print("Integration error at iteration: ", k)
                     x0 = find_initial_state_vector(tether, ekf_input, simConfig)
                 except:
-                    print("Tether model error at iteration: ", k)
+                    print(f"Tether model error at iteration {k} "
+                          f"(minute {flight_time / 60:.1f})")
                     x0 = ekf.x_k1_k1
-                    # continue
                 ekf, ekf_input_list[k::] = initialize_ekf(
                     ekf_input_list[k::],
                     simConfig,
@@ -207,8 +219,16 @@ class AnalyzeAweFromCsvLog:
                 elapsed_time = time.time() - start_time
                 start_time = time.time()  # Record end time
                 mins += 1
+                utc_str = ""
+                if start_unix_time is not None:
+                    utc = datetime.utcfromtimestamp(
+                        start_unix_time + flight_time
+                    )
+                    utc_str = f"  UTC: {utc.strftime('%H:%M:%S')}"
                 print(
-                    f"Real time: {mins} minutes.  Elapsed time: {elapsed_time:.2f} seconds"
+                    f"Real time: {mins} minutes."
+                    f"  Elapsed time: {elapsed_time:.2f}"
+                    f" seconds{utc_str}"
                 )
 
         # Postprocess results
@@ -239,34 +259,40 @@ class AnalyzeAweFromCsvLog:
 
 
 
+def get_cli_arg(index, prompt_text, fallback=""):
+    """Get answer from CLI args or prompt interactively.
+
+    ``default`` as a CLI arg uses the fallback value.
+    """
+    if index < len(sys.argv) - 1:
+        val = sys.argv[index + 1]
+        print(f"{prompt_text}{val}")
+        return fallback if val.lower() == "default" else val
+    return input(prompt_text).strip() or fallback
+
+
 def main() -> None:
     default_log_dir = Path('./data/flight_logs/v3/')
-    
-    try:
-        from prompt_toolkit import prompt
-        from prompt_toolkit.completion import PathCompleter
 
-        # Set up a PathCompleter to enable tab-completion for file paths
-        path_completer = PathCompleter(expanduser=False)  # Enables ~ expansion
-
-        # Prompt the user with tab-completion support for nested directories
-        user_input = prompt(
-            f"Enter the directory with the flight logs [default: {default_log_dir}]: ",
-            completer=path_completer
-        ).strip()
-    except ImportError:
-        # Fallback to standard input if prompt_toolkit is not available
-        user_input = input(f"Enter the directory with the flight logs [default: {default_log_dir}]: ").strip()
-    
-    # Use the default if the user didn't provide input
+    user_input = get_cli_arg(
+        0,
+        f"Enter the directory with the flight logs "
+        f"[default: {default_log_dir}]: ",
+    )
     log_dir = Path(user_input) if user_input else default_log_dir
-    
+
     # List available flights and select one
     available_flights = list_available_flights(log_dir)
     if not available_flights:
         sys.exit("No flights available to analyze.")
-    
-    selected_flight_index = int(input(f"Select a flight to analyze (1-{len(available_flights)}): ")) - 1
+
+    flight_sel = get_cli_arg(
+        1,
+        f"Select a flight to analyze "
+        f"(1-{len(available_flights)}): ",
+        "1",
+    )
+    selected_flight_index = int(flight_sel) - 1
     selected_flight = available_flights[selected_flight_index]
     print(f"Selected flight: {selected_flight.name}")
 
@@ -278,15 +304,21 @@ def main() -> None:
     try:
         date = datetime.strptime(date_str, '%Y-%m-%d').date()
     except ValueError:
-        print(f"Error: Invalid or missing date format in the filename: {date_str}")
+        print(
+            f"Error: Invalid or missing date format in "
+            f"the filename: {date_str}"
+        )
 
-    config_data = load_config() # Todo: In this function we should have a check if the config has all required data.
+    config_sel = get_cli_arg(2, "")
+    config_data = load_config(
+        config_selection=config_sel if config_sel else None
+    )
 
     print("Starting analysis with:")
     print(f"Kite Model: {config_data['kite']['model_name']}")
     print(f"Date: {date_str}, Time: {time_str}")
     print(f"Log directory: {log_dir}")
-    
+
     AnalyzeAweFromCsvLog(config_data=config_data,
                          date=date,
                          log_directory=log_dir)

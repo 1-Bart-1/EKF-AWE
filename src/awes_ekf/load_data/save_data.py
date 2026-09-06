@@ -18,24 +18,25 @@ def save_results(ekf_output_df, flight_data, kite_model, year, month, day, confi
     # csv_filename = file_name + "_fd.csv"
     # flight_data.to_csv(os.path.join(path, csv_filename), index=False)
 
-    # Convert object columns to strings with fixed length
-    def convert_df(df):
-        for col in df.columns:
-            if df[col].dtype == 'O':  # Object type, usually means string or mixed
-                max_len = df[col].map(lambda x: len(str(x))).max()  # Find max length
-                df[col] = df[col].astype(f'S{max_len}')  # Convert to fixed-length string
-        return df
+    def create_hdf5_dataset(group, name, series):
+        """Create an HDF5 dataset, using string_dtype for object columns."""
+        data = series.values
+        if data.dtype.kind in ('O', 'U', 'S'):
+            group.create_dataset(
+                name,
+                data=[str(v) for v in data],
+                dtype=h5py.string_dtype(),
+            )
+        else:
+            try:
+                group.create_dataset(name, data=data)
+            except TypeError:
+                group.create_dataset(
+                    name,
+                    data=[str(v) for v in data],
+                    dtype=h5py.string_dtype(),
+                )
 
-        # Helper function to encode strings in DataFrame
-    def encode_strings(df):
-        for col in df.columns:
-            if df[col].dtype == object:  # Check if the column is of object type (likely strings)
-                df[col] = df[col].astype('S')  # Convert strings to byte strings
-        return df
-    
-    # Convert string columns in both DataFrames
-    ekf_output_df = encode_strings(ekf_output_df)
-    flight_data = encode_strings(flight_data)
     def sanitize_column_names(df):
         df.columns = df.columns.str.replace(' ', '_') \
                                 .str.replace('(', '') \
@@ -55,13 +56,13 @@ def save_results(ekf_output_df, flight_data, kite_model, year, month, day, confi
         ekf_group = hf.create_group('ekf_output')
         ekf_group.attrs['description'] = 'Extended Kalman Filter output, including system parameters derived from the postrocessing of the EKF state vector with the experimental data.'
         for col in ekf_output_df.columns:
-            ekf_group.create_dataset(col, data=ekf_output_df[col].values)
-        
+            create_hdf5_dataset(ekf_group, col, ekf_output_df[col])
+
         # Save the flight_data DataFrame
         flight_group = hf.create_group('flight_data')
         flight_group.attrs['description'] = 'Experimental data collected during the flight test. Offsets are applied to orientation data and tether length.'
         for col in flight_data.columns:
-            flight_group.create_dataset(col, data=flight_data[col].values)
+            create_hdf5_dataset(flight_group, col, flight_data[col])
         
         # Save config_data as nested groups
         def save_dict_as_group(group, config_dict):

@@ -11,7 +11,7 @@ z0 = 0.1  # Surface roughness [m]
 
 
 # Load the configuration file
-def load_config():
+def load_config(config_selection=None):
     # Set the directory path where configuration files are stored
     config_directory = "data/config/"
 
@@ -24,7 +24,16 @@ def load_config():
         print(f"{index}: {filename}")
 
     # Get user selection
-    selection = int(input("Select a configuration file by number: ")) - 1
+    if config_selection is not None:
+        print(
+            f"Select a configuration file by number: "
+            f"{config_selection}"
+        )
+        selection = int(config_selection) - 1
+    else:
+        selection = int(
+            input("Select a configuration file by number: ")
+        ) - 1
 
     # Ensure selection is valid
     if 0 <= selection < len(config_files):

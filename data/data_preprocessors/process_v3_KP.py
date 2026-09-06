@@ -14,7 +14,9 @@ def load_log_file(log_directory: Path, log_date: str) -> pd.DataFrame:
             break
     delimiter = detect_delimiter(log_path)
     log = pd.read_csv(log_path, delimiter=delimiter, low_memory=False)
-    log = log[log["kite_height"] > 80]  # Select indexes where kite is flying
+    speed = np.sqrt(log["kite_0_vx"]**2 + log["kite_0_vy"]**2
+                     + log["kite_0_vz"]**2)
+    log = log[(speed > 1.0) & (log["kite_height"] > 0)]
     return log
 
 
@@ -184,14 +186,20 @@ def save_flight_data(
 def process_data(config_data: dict, log_directory: Path) -> pd.DataFrame:
     log_date = f'{config_data["year"]}-{config_data["month"]}-{config_data["day"]}'
     log = load_log_file(log_directory, log_date)
+    # Merge rows with duplicate timestamps by averaging numeric columns
+    numeric_cols = log.select_dtypes(include=[float, int]).columns
+    non_numeric_cols = log.columns.difference(numeric_cols)
+    log = log.groupby("time", sort=False).agg(
+        {**{c: "mean" for c in numeric_cols if c != "time"},
+         **{c: "first" for c in non_numeric_cols}}
+    ).reset_index()
     window_size = 20
-    # Use mean time difference to avoid division by zero when consecutive samples have same timestamp
     time_diff = np.diff(log["time"].values)
     dt = np.mean(time_diff[time_diff > 0]) if np.any(time_diff > 0) else 1.0
     log = log.reset_index()
-    log.loc[:, log.select_dtypes(include=[float, int]).columns] = log.select_dtypes(
-        include=[float, int]
-    ).interpolate()
+    log.loc[:, log.select_dtypes(include=[float, int]).columns] = (
+        log.select_dtypes(include=[float, int]).interpolate()
+    )
 
     flight_data = pd.DataFrame()
     try:
@@ -358,6 +366,43 @@ def process_data(config_data: dict, log_directory: Path) -> pd.DataFrame:
     # plt.plot(log["time"], elevation_from_encoder)
     # plt.plot(log["time"], flight_data["tether_elevation_ground"])
     # plt.show()
+    # Drop rows where any active measurement column contains NaN
+    measurements = config_data.get("simulation_parameters", {}).get(
+        "measurements", {}
+    )
+    meas_to_cols = {
+        "kite_position": [
+            "kite_position_x", "kite_position_y", "kite_position_z",
+        ],
+        "kite_velocity": [
+            "kite_velocity_x", "kite_velocity_y", "kite_velocity_z",
+        ],
+        "kite_acceleration": [
+            "kite_acceleration_x", "kite_acceleration_y",
+            "kite_acceleration_z",
+        ],
+        "tether_force": ["ground_tether_force"],
+        "tether_length": ["tether_length"],
+        "tether_elevation": ["tether_elevation_ground"],
+        "tether_azimuth": ["tether_azimuth_ground"],
+        "kite_apparent_windspeed": ["kite_apparent_windspeed"],
+        "bridle_angle_of_attack": ["bridle_angle_of_attack"],
+    }
+    required_cols = []
+    for meas, cols in meas_to_cols.items():
+        if measurements.get(meas, False):
+            required_cols.extend(
+                c for c in cols if c in flight_data.columns
+            )
+    if required_cols:
+        n_before = len(flight_data)
+        flight_data = flight_data.dropna(subset=required_cols)
+        n_dropped = n_before - len(flight_data)
+        if n_dropped > 0:
+            print(f"Dropped {n_dropped} rows with NaN in "
+                  f"measurement columns.")
+        flight_data = flight_data.reset_index(drop=True)
+
     save_flight_data(flight_data, config_data, log_date)
 
 

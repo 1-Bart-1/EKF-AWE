@@ -1,13 +1,13 @@
-year: '2019'                       # Year of the flight
+year: '2025'                       # Year of the flight
 month: '10'                         # Month of the flight
-day: '08'                           # Day of the flight
+day: '09'                           # Day of the flight
 
 simulation_parameters:
   debug: false                      # Debug mode
   n_tether_elements: 10                # Number of tether elements
   doIEKF: true                        # Use iterated extended Kalman filter
   epsilon: 1e-6                       # Tolerance for the IEKF
-  max_iterations: 200                 # Maximum number of iterations for the IEKF
+  max_iterations: 1000                 # Maximum number of iterations for the IEKF
   log_profile: false                   # Model wind speed as logarithmic with height
   enforce_vertical_wind_to_0: false    # Enforce the vertical wind speed to be zero (If apparent wind speed not measured, recommended to be true)
   model_yaw: false                   # Model the yaw angle in the state vector
@@ -17,10 +17,10 @@ simulation_parameters:
     kite_velocity: true                   # Kite velocity measurement
     kite_acceleration: true                   # Kite acceleration measurement
     tether_force: true               # Tether force measurement
-    tether_length: false              # Tether length measurement
-    tether_elevation: false           # Tether elevation angle measurement
-    tether_azimuth: false             # Tether azimuth angle measurement
-    kcu_position: false                    # KCU position measurement
+    tether_length: true              # Tether length measurement
+    tether_elevation: true           # Tether elevation angle measurement
+    tether_azimuth: true             # Tether azimuth angle measurement
+    kcu_position: true                    # KCU position measurement
     kcu_velocity: false                    # KCU velocity measurement
     kcu_acceleration: false                    # KCU acceleration measurement
     kite_apparent_windspeed: false         # Apparent wind speed measurement

@@ -194,12 +194,12 @@ class PointMassEKF(Kite):
 
         tether_force = tether.tether_force_kite(*args)
 
-        dir_D = self.va / ca.norm_2(self.va)
-        dir_L = (
-            tether_force / ca.norm_2(tether_force)
-            - ca.dot(tether_force / ca.norm_2(tether_force), dir_D)
-            * dir_D
-        )
+        eps = 1e-6
+        va_norm = ca.fmax(ca.norm_2(self.va), eps)
+        tf_norm = ca.fmax(ca.norm_2(tether_force), eps)
+        dir_D = self.va / va_norm
+        tf_hat = tether_force / tf_norm
+        dir_L = tf_hat - ca.dot(tf_hat, dir_D) * dir_D
         dir_S = ca.cross(dir_L, dir_D)
 
         L = self.CL * 0.5 * rho * self.area * ca.norm_2(self.va) ** 2 * dir_L
